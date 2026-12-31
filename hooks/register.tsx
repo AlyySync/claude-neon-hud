@@ -23,8 +23,37 @@ const LOGO: readonly string[] = [
   '╚██████╗███████╗██║  ██║╚██████╔╝██████╔╝███████╗',
   ' ╚═════╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝',
 ]
-const LOGO_W = 50
-const LOGO_H = 6
+
+// Small CLAUDE — 3 rows x 18 cols, for narrow or short windows
+const LOGO_SMALL: readonly string[] = [
+  '╔═╗╦  ╔═╗╦ ╦╔╦╗╔═╗',
+  '║  ║  ╠═╣║ ║ ║║║╣ ',
+  '╚═╝╩═╝╩ ╩╚═╝═╩╝╚═╝',
+]
+
+const LOGO_TEXT: readonly string[] = ['CLAUDE']
+
+type Layout = { logo: readonly string[]; isFramed: boolean; starRows: number }
+
+// Largest first; the first that fits the window wins.
+const LAYOUTS: readonly Omit<Layout, 'starRows'>[] = [
+  { logo: LOGO, isFramed: true },
+  { logo: LOGO_SMALL, isFramed: true },
+  { logo: LOGO_SMALL, isFramed: false },
+  { logo: LOGO_TEXT, isFramed: false },
+]
+
+// Pick a banner for `columns` x `rows`; null when not even one row is free.
+const pickLayout = (columns: number, rows: number): Layout | null => {
+  for (const { logo, isFramed } of LAYOUTS) {
+    const edge = isFramed ? 2 : 0
+    const spare = rows - logo.length - edge
+    if ((logo[0]?.length ?? 0) + edge > columns || spare < 0) continue
+    const starRows = isFramed ? Math.min(2, Math.floor(spare / 2)) : 0
+    return { logo, isFramed, starRows }
+  }
+  return null
+}
 
 const PARTICLE_GLYPHS = ['★', '✦', '✧', '⋆', '✴', '✫', '·', '☆'] as const
 
@@ -156,74 +185,84 @@ export const register: Register = (on) => {
 
     // ─── ANIMATED GREETING ──────────────────────────────────────────────
     if (isFresh) {
-      const inner = Math.max(LOGO_W + 4, bw - 2)
+      // One row is kept for the hint under the banner.
+      const layout = pickLayout(bw, e.props.maxRows - 1)
+      const logo = layout?.logo ?? []
+      const isFramed = layout?.isFramed ?? false
+      const starRows = layout?.starRows ?? 0
+      const logoW = logo[0]?.length ?? 0
+      const inner = Math.max(0, bw - (isFramed ? 2 : 0))
       const rule = '═'.repeat(inner)
-      const padLeft = Math.max(0, Math.floor((inner - LOGO_W) / 2))
+      const padLeft = Math.max(0, Math.floor((inner - logoW) / 2))
       const padStr = ' '.repeat(padLeft)
-      const rightPadLen = Math.max(0, inner - LOGO_W - padLeft)
-      // Starfield rows above and below the logo. Band caps at ~half the
-      // terminal rows; keep the total under that. 2+6+2+borders+hint = 12.
+      const rightPadLen = Math.max(0, inner - logoW - padLeft)
       // Density scales with width so wide terminals look lively.
-      const STAR_ROWS = 2
-      const density = Math.max(6, Math.min(16, Math.floor(inner / 14)))
-      const starRowsTop = Array.from({ length: STAR_ROWS }, (_, i) =>
+      const density = Math.max(3, Math.min(16, Math.floor(inner / 12)))
+      const starRowsTop = Array.from({ length: starRows }, (_, i) =>
         particleRow(inner, frame + i * 3, 100 + i, density),
       )
-      const starRowsBot = Array.from({ length: STAR_ROWS }, (_, i) =>
+      const starRowsBot = Array.from({ length: starRows }, (_, i) =>
         particleRow(inner, frame + i * 5 + 11, 200 + i, density),
       )
+      const side = isFramed ? <Text color={CYAN} bold>║</Text> : null
 
       return (
         <Box flexDirection="column">
           {/* Top edge */}
-          <Box>
-            <Text color={CYAN} bold>╔</Text>
-            <Text color={CYAN}>{rule}</Text>
-            <Text color={CYAN} bold>╗</Text>
-          </Box>
+          {isFramed ? (
+            <Box>
+              <Text color={CYAN} bold>╔</Text>
+              <Text color={CYAN}>{rule}</Text>
+              <Text color={CYAN} bold>╗</Text>
+            </Box>
+          ) : null}
 
           {/* Starfield above */}
           {starRowsTop.map((row, i) => (
             <Box key={`st${i}`}>
-              <Text color={CYAN} bold>║</Text>
+              {side}
               <Text color={i % 2 === 0 ? CYAN : DIM}>{row}</Text>
-              <Text color={CYAN} bold>║</Text>
+              {side}
             </Box>
           ))}
 
           {/* Logo rows — all cyan */}
-          {LOGO.map((line, i) => (
+          {logo.map((line, i) => (
             <Box key={`l${i}`}>
-              <Text color={CYAN} bold>║</Text>
+              {side}
               <Text>{padStr}</Text>
               <Text color={CYAN} bold>{line}</Text>
               <Text>{' '.repeat(rightPadLen)}</Text>
-              <Text color={CYAN} bold>║</Text>
+              {side}
             </Box>
           ))}
 
           {/* Starfield below */}
           {starRowsBot.map((row, i) => (
             <Box key={`sb${i}`}>
-              <Text color={CYAN} bold>║</Text>
+              {side}
               <Text color={i % 2 === 0 ? DIM : CYAN}>{row}</Text>
-              <Text color={CYAN} bold>║</Text>
+              {side}
             </Box>
           ))}
 
           {/* Bottom edge */}
-          <Box>
-            <Text color={CYAN} bold>╚</Text>
-            <Text color={CYAN}>{rule}</Text>
-            <Text color={CYAN} bold>╝</Text>
-          </Box>
+          {isFramed ? (
+            <Box>
+              <Text color={CYAN} bold>╚</Text>
+              <Text color={CYAN}>{rule}</Text>
+              <Text color={CYAN} bold>╝</Text>
+            </Box>
+          ) : null}
 
           {/* Prompt-hint row */}
           <Box>
-            <Text color={CYAN} bold>{'  '}❯ </Text>
-            <Text color={CYAN} dimColor>type a directive — </Text>
-            <Text color={CYAN}>/help</Text>
-            <Text color={CYAN} dimColor> for commands</Text>
+            {bw >= 24 ? <Text color={CYAN} bold>❯ </Text> : null}
+            {bw >= 60 ? (
+              <Text color={CYAN} dimColor>type a directive — </Text>
+            ) : null}
+            {bw >= 24 ? <Text color={CYAN}>/help</Text> : null}
+            {bw >= 40 ? <Text color={CYAN} dimColor> for commands</Text> : null}
             <Box flexGrow={1} />
             <Button
               key="hud-hide"
@@ -248,10 +287,14 @@ export const register: Register = (on) => {
 
     return (
       <Box flexDirection="row" gap={1}>
-        <Text color={CYAN} bold>
-          NEXUS
-        </Text>
-        <Text color={DIM}>∷</Text>
+        {bw >= 64 ? (
+          <>
+            <Text color={CYAN} bold>
+              NEXUS
+            </Text>
+            <Text color={DIM}>∷</Text>
+          </>
+        ) : null}
         <Text color={e.props.isWorking ? GREEN : DIM}>
           {e.props.isWorking ? `⟨ ACTIVE ${pulse} ⟩` : '⟨ IDLE ◇ ⟩'}
         </Text>
@@ -270,19 +313,21 @@ export const register: Register = (on) => {
         ) : null}
         <Text color={DIM}>│</Text>
         {e.props.isWorking ? (
-          <>
-            <Text color={YELLOW} tabular>
-              ⧗ {fmtSec(elapsedMs)}
-            </Text>
-            <Text color={DIM}>⟦</Text>
-            <Text color={CYAN}>{bar}</Text>
-            <Text color={DIM}>⟧</Text>
-          </>
+          <Text color={YELLOW} tabular>
+            ⧗ {fmtSec(elapsedMs)}
+          </Text>
         ) : (
           <Text color={DIM} tabular>
             ⧗ last {fmtSec(t.seconds * 1000)}
           </Text>
         )}
+        {e.props.isWorking && bw >= 88 ? (
+          <Text color={CYAN}>
+            <Text color={DIM}>⟦ </Text>
+            {bar}
+            <Text color={DIM}> ⟧</Text>
+          </Text>
+        ) : null}
         <Box flexGrow={1} />
         <Button
           key="hud-hide"
